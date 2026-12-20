@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protect Domain</title>
+<link rel="icon" href="icons/icon-32.png">
+<link rel="stylesheet" href="manager.css">
+<script type="module" src="manager.js"></script>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo"><img src="icons/icon-48.png" alt=""></span>
+      <div><h1>Protect <em>Domain</em></h1><div class="sub">This Chrome profile</div></div>
+    </div>
+    <div class="top-right"><span id="state" class="pill"></span><button id="lock-btn" class="ghost" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Lock</button></div>
+  </header>
+
+  <section id="setup" class="gate" hidden>
+    <div class="gate-card">
+      <div class="emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.4-3 8.3-7 10-4-1.7-7-5.6-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+      <p class="eyebrow">Welcome</p>
+      <h2>Create your password</h2>
+      <p class="hint">It protects the domain list, the mode, the activity and this page. 8 to 128 characters. It cannot be recovered: if you forget it, remove and reinstall the extension (the list is lost).</p>
+      <form id="setup-form" autocomplete="off">
+        <label for="setup-pw1">Password</label><input id="setup-pw1" type="password" maxlength="128" autofocus>
+        <label for="setup-pw2">Repeat password</label><input id="setup-pw2" type="password" maxlength="128">
+        <button id="setup-btn" class="primary wide" type="submit">Set password</button>
+        <p id="setup-msg" class="msg" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <section id="lock" class="gate" hidden>
+    <div class="gate-card">
+      <div class="emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2"/></svg></div>
+      <p class="eyebrow">Private</p>
+      <h2>Locked</h2>
+      <p class="hint">Enter your password to manage the domains.</p>
+      <form id="unlock-form" autocomplete="off">
+        <label for="unlock-pw">Password</label><input id="unlock-pw" type="password" maxlength="128">
+        <button id="unlock-btn" class="primary wide" type="submit">Unlock</button>
+        <p id="unlock-msg" class="msg" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <main id="app" hidden>
+    <div class="grid">
+      <div class="col">
+        <section class="card">
+          <p class="eyebrow">N° 01 · The list</p>
+          <h3>Domains</h3>
+          <p class="hint">One domain per line, at most 100. Subdomains are included. Internationalized names are saved in punycode.</p>
+          <textarea id="domains" spellcheck="false" rows="11" placeholder="example.com"></textarea>
+          <div class="row-buttons">
+            <button id="save" class="primary" type="button">Save rules</button>
+            <button id="import" type="button">Import</button>
+            <button id="export" type="button">Export</button>
+            <button id="remove" class="danger" type="button">Remove saved rules</button>
+            <input id="import-file" type="file" accept=".txt,text/plain" hidden>
+          </div>
+          <div id="confirm" class="confirm" hidden>
+            <span id="confirm-text"></span>
+            <button id="confirm-yes" class="danger" type="button">Remove</button>
+            <button id="confirm-no" type="button">Cancel</button>
+          </div>
+          <p id="rules-msg" class="msg" role="status"></p>
+        </section>
+
+        <section class="card">
+          <p class="eyebrow">N° 02 · The mode</p>
+          <h3>Mode</h3>
+          <div class="modes" role="radiogroup" aria-label="Mode">
+            <label class="mode"><input type="radio" name="mode" value="hold">
+              <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg></span>
+              <span class="mode-text"><b>Hold</b><small>The page keeps loading for several minutes, then Chrome shows a connection error. It does not say that it was blocked.</small></span></label>
+            <label class="mode"><input type="radio" name="mode" value="block">
+              <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg></span>
+              <span class="mode-text"><b>Block</b><small>The page fails at once with “blocked”. Works the same on every network.</small></span></label>
+          </div>
+          <p id="mode-msg" class="msg" role="status"></p>
+        </section>
+      </div>
+
+      <div class="col">
+        <section class="card">
+          <p class="eyebrow">N° 03 · The journal</p>
+          <h3>Recent activity</h3>
+          <p class="hint">Pages and frames of listed domains opened in this profile: the latest 200, domain only.</p>
+          <div class="tools">
+            <input id="filter" type="search" placeholder="Filter by domain">
+            <select id="sort" aria-label="Sort"><option value="recent">Most recent</option><option value="domain">Domain A-Z</option><option value="attempts">Most attempts</option></select>
+            <label class="check"><input id="group" type="checkbox"><span class="switch" aria-hidden="true"></span>Group</label>
+          </div>
+          <div id="activity" class="activity"></div>
+          <div class="row-buttons"><button id="clear" type="button">Clear ended history</button></div>
+        </section>
+
+        <section class="card">
+          <p class="eyebrow">N° 04 · Security</p>
+          <h3>Change password</h3>
+          <form id="pw-form" autocomplete="off">
+            <label for="pw-cur">Current password</label><input id="pw-cur" type="password" maxlength="128">
+            <label for="pw-new1">New password</label><input id="pw-new1" type="password" maxlength="128">
+            <label for="pw-new2">Repeat new password</label><input id="pw-new2" type="password" maxlength="128">
+            <button id="pw-btn" type="submit">Change password</button>
+            <p id="pw-msg" class="msg" role="status"></p>
+          </form>
+        </section>
+      </div>
+    </div>
+
+    <section class="card notes">
+      <p class="eyebrow">N° 05 · Good to know</p>
+      <h3>What this protects</h3>
+      <ul>
+        <li>Only this Chrome profile. Other profiles and Guest windows are not affected.</li>
+        <li>Incognito windows only if you allow it: <i>chrome://extensions</i> › Protect Domain › Details › Allow in Incognito.</li>
+        <li>The password protects this page, not the extension itself: anyone using this Chrome can turn it off or remove it in <i>chrome://extensions</i>, and removing it deletes the list and the password. Keep an Export of your list.</li>
+        <li>After a change, reload open tabs of listed sites; a tab already open may keep showing the old page.</li>
+      </ul>
+    </section>
+  </main>
+  <footer class="foot">Protect Domain · by Justin</footer>
+</div>
+</body>
+</html>
