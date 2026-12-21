@@ -36,7 +36,7 @@ Keep the folder where it is: Chrome loads the extension from that folder each ti
 ## Set up
 
 1. Create a password (8 to 128 characters). It cannot be recovered. If you forget it, you have to remove and reinstall the extension, and the list is lost.
-2. Enter the domains, one per line (at most 100), and click **Save rules**.
+2. Add the domains one at a time (at most 100): type a domain and press Enter or **Add**. Each add and remove is saved and applied at once.
 3. Choose **Hold** or **Block**.
 4. Reload any tabs of listed sites that are already open.
 

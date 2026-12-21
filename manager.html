@@ -55,13 +55,17 @@
         <section class="card">
           <p class="eyebrow">N° 01 · The list</p>
           <h3>Domains</h3>
-          <p class="hint">One domain per line, at most 100. Subdomains are included. Internationalized names are saved in punycode.</p>
-          <textarea id="domains" spellcheck="false" rows="11" placeholder="example.com"></textarea>
+          <p class="hint">Type a domain and press Enter or Add. Each change is saved at once. At most 100. Subdomains are included. Internationalized names are saved in punycode.</p>
+          <form id="add-form" class="add-row" autocomplete="off">
+            <input id="domain-input" type="text" spellcheck="false" maxlength="4000" placeholder="example.com" aria-label="Domain to add">
+            <button id="add-btn" class="primary" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+          </form>
+          <ul id="domain-list" class="domain-list" aria-label="Domains"></ul>
+          <p id="domain-count" class="count"></p>
           <div class="row-buttons">
-            <button id="save" class="primary" type="button">Save rules</button>
             <button id="import" type="button">Import</button>
             <button id="export" type="button">Export</button>
-            <button id="remove" class="danger" type="button">Remove saved rules</button>
+            <button id="remove" class="danger" type="button">Remove all</button>
             <input id="import-file" type="file" accept=".txt,text/plain" hidden>
           </div>
           <div id="confirm" class="confirm" hidden>

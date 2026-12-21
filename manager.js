@@ -6,6 +6,7 @@ import { viewRows, relTime, clearEnded } from "./history.js";
 const $ = id => document.getElementById(id);
 const IDLE_LOCK_MS = 15 * 60 * 1000;
 let unlocked = false, idleTimer = 0;
+let list = [];   // the saved domains, as shown
 
 const load = async () => (await chrome.storage.local.get("settings")).settings || {};
 async function save(patch) {
@@ -18,7 +19,7 @@ const plural = n => n + " " + (n === 1 ? "domain" : "domains");
 function show(view) {
   for (const v of ["setup", "lock", "app"]) $(v).hidden = v !== view;
   $("lock-btn").hidden = view !== "app";
-  const focus = { setup: "setup-pw1", lock: "unlock-pw", app: "domains" }[view];
+  const focus = { setup: "setup-pw1", lock: "unlock-pw", app: "domain-input" }[view];
   setTimeout(() => $(focus)?.focus(), 0);
 }
 
@@ -43,7 +44,9 @@ function resetIdle() {
 async function enter() {
   const s = await load();
   unlocked = true;
-  $("domains").value = (s.domains || []).join("\n");
+  list = Array.isArray(s.domains) ? s.domains : [];
+  $("domain-input").value = "";
+  renderDomains();
   for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === (s.mode === "block" ? "block" : "hold");
   for (const id of ["rules-msg", "mode-msg", "pw-msg"]) say(id, "");
   $("confirm").hidden = true;
@@ -54,7 +57,10 @@ async function enter() {
 function lock(note = "") {
   unlocked = false;
   clearTimeout(idleTimer);
-  $("domains").value = "";
+  list = [];
+  $("domain-input").value = "";
+  $("domain-list").textContent = "";
+  $("domain-count").textContent = "";
   $("activity").textContent = "";
   for (const id of ["unlock-pw", "pw-cur", "pw-new1", "pw-new2"]) $(id).value = "";
   say("unlock-msg", note, note ? "ok" : "");
@@ -82,7 +88,7 @@ $("setup-form").addEventListener("submit", async ev => {
   });
   $("setup-pw1").value = $("setup-pw2").value = "";
   await enter();
-  say("rules-msg", "Password set. Now list the domains and click Save rules.", "ok");
+  say("rules-msg", "Password set. Now add your domains.", "ok");
 });
 
 // Checks a password with the lockout; returns true, or shows why not in msgId.
@@ -109,29 +115,78 @@ $("unlock-form").addEventListener("submit", async ev => {
 });
 
 // ---- domains -------------------------------------------------------------------
-$("save").addEventListener("click", async () => {
+// A to-do style list: add one domain at a time, remove with the x button.
+// Every add and remove is saved, and so applied, at once.
+function renderDomains() {
+  const box = $("domain-list");
+  box.textContent = "";
+  if (!list.length) {
+    const e = document.createElement("li"); e.className = "empty";
+    e.textContent = "No domains yet. Add one above.";
+    box.append(e);
+  }
+  for (const d of list) {
+    const li = document.createElement("li"); li.className = "domain-item";
+    const name = document.createElement("span"); name.className = "name"; name.textContent = d;
+    const x = document.createElement("button"); x.type = "button"; x.className = "remove";
+    x.textContent = "\u2715"; x.title = "Remove " + d; x.setAttribute("aria-label", "Remove " + d);
+    x.addEventListener("click", async () => {
+      if (!unlocked || !list.includes(d)) return;
+      $("confirm").hidden = true;
+      await setDomains(list.filter(v => v !== d));
+      say("rules-msg", `Removed ${d}. Reload its open tabs.`, "ok");
+      $("domain-input").focus();
+    });
+    li.append(name, x);
+    box.append(li);
+  }
+  $("domain-count").textContent = list.length + " of " + MAX_DOMAINS;
+}
+// Shows and saves the list; saves run one after another so quick clicks keep their order.
+let saving = Promise.resolve();
+function setDomains(domains) {
+  list = domains;
+  renderDomains();
+  const job = () => save({ domains });
+  saving = saving.then(job, job);
+  return saving;
+}
+// Adds parsed domains to the list. Returns how many were new, or -1 when they do not fit.
+async function addDomains(domains) {
+  const fresh = domains.filter(d => !list.includes(d));
+  if (list.length + fresh.length > MAX_DOMAINS) return -1;
+  if (fresh.length) await setDomains([...list, ...fresh]);
+  return fresh.length;
+}
+const full = () => say("rules-msg", "The list can hold at most " + MAX_DOMAINS + " domains.", "error");
+$("add-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
   if (!unlocked) return;
+  const input = $("domain-input");
+  // several domains can be pasted at once, separated by spaces or commas
+  const parts = input.value.split(/[\s,;]+/).filter(Boolean);
+  if (!parts.length) return;
+  $("confirm").hidden = true;
   let domains;
-  try { domains = parseDomains($("domains").value); } catch (e) { return say("rules-msg", e.message, "error"); }
-  const s = await load();
-  if (!domains.length && (s.domains || []).length) return say("rules-msg", "The list is empty. To remove every domain, use Remove saved rules.", "error");
-  await save({ domains });
-  $("domains").value = domains.join("\n");
-  say("rules-msg", domains.length ? `Saved: ${plural(domains.length)}. Reload open tabs of listed sites.` : "Saved: no domains.", "ok");
+  try { domains = parseDomains(parts.join("\n")); } catch (e) { return say("rules-msg", e.message, "error"); }
+  const n = await addDomains(domains);
+  if (n < 0) return full();
+  if (!n) { input.select(); return say("rules-msg", "Already in the list."); }
+  input.value = "";
+  $("domain-list").scrollTop = $("domain-list").scrollHeight;
+  say("rules-msg", `Added ${plural(n)}. Reload open tabs of listed sites.`, "ok");
 });
-$("remove").addEventListener("click", async () => {
+$("remove").addEventListener("click", () => {
   if (!unlocked) return;
-  const n = ((await load()).domains || []).length;
-  if (!n) return say("rules-msg", "No saved domains to remove.");
-  $("confirm-text").textContent = `Remove all ${plural(n)}? Listed sites open normally again.`;
+  if (!list.length) return say("rules-msg", "No domains to remove.");
+  $("confirm-text").textContent = `Remove all ${plural(list.length)}? Listed sites open normally again.`;
   $("confirm").hidden = false;
 });
 $("confirm-no").addEventListener("click", () => { $("confirm").hidden = true; });
 $("confirm-yes").addEventListener("click", async () => {
   $("confirm").hidden = true;
   if (!unlocked) return;
-  await save({ domains: [] });
-  $("domains").value = "";
+  await setDomains([]);
   say("rules-msg", "All domains removed.", "ok");
 });
 $("import").addEventListener("click", () => { if (unlocked) $("import-file").click(); });
@@ -141,18 +196,20 @@ $("import-file").addEventListener("change", async () => {
   if (!file || !unlocked) return;
   if (file.size > 65536) return say("rules-msg", "The file is larger than 64 KB.", "error");
   const lines = (await file.text()).replace(/^\uFEFF/, "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  if (lines.length > MAX_DOMAINS) return say("rules-msg", `The file has ${lines.length} lines; at most ${MAX_DOMAINS} are allowed.`, "error");
-  $("domains").value = lines.join("\n");
-  say("rules-msg", `Imported ${lines.length} ${lines.length === 1 ? "line" : "lines"}. Review them, then click Save rules.`, "ok");
+  const good = []; let bad = 0;
+  for (const line of lines) { try { good.push(...parseDomains(line)); } catch { bad++; } }
+  if (!unlocked) return;
+  const n = await addDomains([...new Set(good)]);
+  if (n < 0) return full();
+  say("rules-msg", `Imported and saved ${plural(n)}` + (bad ? `, skipped ${bad} invalid ${bad === 1 ? "line" : "lines"}` : "") + ".", bad ? "error" : "ok");
 });
 $("export").addEventListener("click", () => {
   if (!unlocked) return;
-  const lines = $("domains").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  const url = URL.createObjectURL(new Blob([lines.join("\r\n") + (lines.length ? "\r\n" : "")], { type: "text/plain;charset=utf-8" }));
+  const url = URL.createObjectURL(new Blob([list.join("\r\n") + (list.length ? "\r\n" : "")], { type: "text/plain;charset=utf-8" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: "protect-domain-domains.txt" });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  say("rules-msg", `Exported ${lines.length} ${lines.length === 1 ? "line" : "lines"}.`, "ok");
+  say("rules-msg", `Exported ${plural(list.length)}.`, "ok");
 });
 
 // ---- mode ------------------------------------------------------------------------
@@ -223,6 +280,10 @@ $("pw-form").addEventListener("submit", async ev => {
 // ---- start ---------------------------------------------------------------------------
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.history) renderActivity();
+  if (area === "local" && changes.settings && unlocked) {
+    const d = changes.settings.newValue?.domains;
+    if (Array.isArray(d) && JSON.stringify(d) !== JSON.stringify(list)) { list = d; renderDomains(); }
+  }
   if ((area === "local" && changes.settings) || (area === "session" && changes.status)) renderState();
 });
 (async () => {
