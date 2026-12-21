@@ -55,7 +55,7 @@
         <section class="card">
           <p class="eyebrow">N° 01 · The list</p>
           <h3>Domains</h3>
-          <p class="hint">Type a domain and press Enter or Add. Each change is saved at once. At most 100. Subdomains are included. Internationalized names are saved in punycode.</p>
+          <p class="hint">Type a domain and press Enter or Add. Set each one to Hold, Block or None (listed but switched off). Each change is saved at once. At most 100. Subdomains are included. Internationalized names are saved in punycode.</p>
           <form id="add-form" class="add-row" autocomplete="off">
             <input id="domain-input" type="text" spellcheck="false" maxlength="4000" placeholder="example.com" aria-label="Domain to add">
             <button id="add-btn" class="primary" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
@@ -77,9 +77,10 @@
         </section>
 
         <section class="card">
-          <p class="eyebrow">N° 02 · The mode</p>
-          <h3>Mode</h3>
-          <div class="modes" role="radiogroup" aria-label="Mode">
+          <p class="eyebrow">N° 02 · New domains</p>
+          <h3>Default mode</h3>
+          <p class="hint">The mode a domain gets when you add it. Domains already in the list keep their own mode.</p>
+          <div class="modes" role="radiogroup" aria-label="Default mode">
             <label class="mode"><input type="radio" name="mode" value="hold">
               <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg></span>
               <span class="mode-text"><b>Hold</b><small>The page keeps loading for several minutes, then Chrome shows a connection error. It does not say that it was blocked.</small></span></label>

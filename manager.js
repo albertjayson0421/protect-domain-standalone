@@ -1,5 +1,5 @@
 // Manager page: password setup, unlock, domain list, mode, activity, password change.
-import { parseDomains, MAX_DOMAINS } from "./rules.js";
+import { parseDomains, MAX_DOMAINS, DOMAIN_MODES, modeOf, splitModes } from "./rules.js";
 import { makeVerifier, checkPassword, validPassword, lockWait, afterFailure } from "./password.js";
 import { viewRows, relTime, clearEnded } from "./history.js";
 
@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id);
 const IDLE_LOCK_MS = 15 * 60 * 1000;
 let unlocked = false, idleTimer = 0;
 let list = [];   // the saved domains, as shown
+let modes = {};  // domain -> "hold" | "block" | "none"
+let defaultMode = "hold";   // mode given to a newly added domain
 
 const load = async () => (await chrome.storage.local.get("settings")).settings || {};
 async function save(patch) {
@@ -27,13 +29,15 @@ function show(view) {
 async function renderState() {
   const s = await load();
   const { status } = await chrome.storage.session.get("status");
-  const n = (s.domains || []).length, block = s.mode === "block";
+  const { hold, block: blocked } = splitModes(s);
+  const n = (s.domains || []).length, block = !hold.length && blocked.length > 0;
+  const active = [hold.length && hold.length + " held", blocked.length && blocked.length + " blocked"].filter(Boolean).join(" · ");
   const pill = $("state");
   pill.className = "pill" + (block ? " block" : "");
   if (!s.password) pill.textContent = "Not set up";
-  else if (status?.state === "policy") { pill.textContent = "Proxy controlled elsewhere: use Block mode"; pill.className = "pill warn"; }
+  else if (status?.state === "policy") { pill.textContent = "Proxy controlled elsewhere: use Block"; pill.className = "pill warn"; }
   else if (status?.state === "unverified" || status?.state === "error") { pill.textContent = "Rules not confirmed"; pill.className = "pill warn"; }
-  else pill.textContent = n ? plural(n) + (block ? " blocked" : " held") : "No domains listed";
+  else pill.textContent = active || (n ? "No domains active" : "No domains listed");
 }
 
 // ---- lock / unlock -------------------------------------------------------------
@@ -44,10 +48,10 @@ function resetIdle() {
 async function enter() {
   const s = await load();
   unlocked = true;
-  list = Array.isArray(s.domains) ? s.domains : [];
+  readSettings(s);
   $("domain-input").value = "";
   renderDomains();
-  for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === (s.mode === "block" ? "block" : "hold");
+  for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === defaultMode;
   for (const id of ["rules-msg", "mode-msg", "pw-msg"]) say(id, "");
   $("confirm").hidden = true;
   show("app");
@@ -57,7 +61,7 @@ async function enter() {
 function lock(note = "") {
   unlocked = false;
   clearTimeout(idleTimer);
-  list = [];
+  list = []; modes = {};
   $("domain-input").value = "";
   $("domain-list").textContent = "";
   $("domain-count").textContent = "";
@@ -116,7 +120,39 @@ $("unlock-form").addEventListener("submit", async ev => {
 
 // ---- domains -------------------------------------------------------------------
 // A to-do style list: add one domain at a time, remove with the x button.
-// Every add and remove is saved, and so applied, at once.
+// Each row has its own mode: Hold, Block or None (listed but not in force).
+// Every add, remove and mode change is saved, and so applied, at once.
+function readSettings(s) {
+  list = Array.isArray(s.domains) ? s.domains : [];
+  defaultMode = s.mode === "block" ? "block" : "hold";
+  modes = Object.fromEntries(list.map(d => [d, modeOf(s, d)]));
+}
+const MODE_TEXT = {
+  hold:  ["Hold", "Keeps loading for several minutes, then a connection error"],
+  block: ["Block", "Fails at once with \u201cblocked\u201d"],
+  none:  ["None", "Stays in the list but opens normally"]
+};
+function modeSwitch(d) {
+  const box = document.createElement("span"); box.className = "seg";
+  box.setAttribute("role", "group"); box.setAttribute("aria-label", "Mode for " + d);
+  for (const m of DOMAIN_MODES) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "seg-btn " + m;
+    b.textContent = MODE_TEXT[m][0]; b.title = MODE_TEXT[m][1];
+    b.dataset.domain = d; b.dataset.mode = m;
+    b.setAttribute("aria-pressed", String(modes[d] === m));
+    b.addEventListener("click", async () => {
+      if (!unlocked || !list.includes(d) || modes[d] === m) return;
+      $("confirm").hidden = true;
+      modes = { ...modes, [d]: m };
+      renderDomains();
+      for (const x of $("domain-list").querySelectorAll(".seg-btn")) if (x.dataset.domain === d && x.dataset.mode === m) x.focus();
+      await persist();
+      say("rules-msg", `${d} set to ${MODE_TEXT[m][0]}. Reload its open tabs.`, "ok");
+    });
+    box.append(b);
+  }
+  return box;
+}
 function renderDomains() {
   const box = $("domain-list");
   box.textContent = "";
@@ -126,7 +162,7 @@ function renderDomains() {
     box.append(e);
   }
   for (const d of list) {
-    const li = document.createElement("li"); li.className = "domain-item";
+    const li = document.createElement("li"); li.className = "domain-item " + modes[d];
     const name = document.createElement("span"); name.className = "name"; name.textContent = d;
     const x = document.createElement("button"); x.type = "button"; x.className = "remove";
     x.textContent = "\u2715"; x.title = "Remove " + d; x.setAttribute("aria-label", "Remove " + d);
@@ -137,7 +173,7 @@ function renderDomains() {
       say("rules-msg", `Removed ${d}. Reload its open tabs.`, "ok");
       $("domain-input").focus();
     });
-    li.append(name, x);
+    li.append(name, modeSwitch(d), x);
     box.append(li);
   }
   $("domain-count").textContent = list.length + " of " + MAX_DOMAINS;
@@ -146,8 +182,13 @@ function renderDomains() {
 let saving = Promise.resolve();
 function setDomains(domains) {
   list = domains;
+  modes = Object.fromEntries(domains.map(d => [d, modes[d] || defaultMode]));   // new domains get the default
   renderDomains();
-  const job = () => save({ domains });
+  return persist();
+}
+function persist(extra = {}) {
+  const patch = { domains: list, modes, ...extra };
+  const job = () => save(patch);
   saving = saving.then(job, job);
   return saving;
 }
@@ -216,8 +257,9 @@ $("export").addEventListener("click", () => {
 for (const r of document.querySelectorAll("input[name=mode]")) {
   r.addEventListener("change", async () => {
     if (!unlocked || !r.checked) return;
-    await save({ mode: r.value });
-    say("mode-msg", r.value === "block" ? "Block mode on: listed sites fail at once." : "Hold mode on: listed sites keep loading.", "ok");
+    defaultMode = r.value;
+    await persist({ mode: r.value });   // the listed domains keep the modes they have
+    say("mode-msg", r.value === "block" ? "New domains will be blocked." : "New domains will be held.", "ok");
   });
 }
 
@@ -281,8 +323,12 @@ $("pw-form").addEventListener("submit", async ev => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.history) renderActivity();
   if (area === "local" && changes.settings && unlocked) {
-    const d = changes.settings.newValue?.domains;
-    if (Array.isArray(d) && JSON.stringify(d) !== JSON.stringify(list)) { list = d; renderDomains(); }
+    const before = JSON.stringify([list, modes, defaultMode]);
+    readSettings(changes.settings.newValue || {});
+    if (JSON.stringify([list, modes, defaultMode]) !== before) {
+      renderDomains();
+      for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === defaultMode;
+    }
   }
   if ((area === "local" && changes.settings) || (area === "session" && changes.status)) renderState();
 });

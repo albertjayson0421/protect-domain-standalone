@@ -5,7 +5,7 @@ A Chrome extension that holds or blocks the domains you list, in one Chrome prof
 - **Hold mode**: a listed site keeps loading for several minutes, then Chrome shows a connection error. The error does not say the site was blocked.
 - **Block mode**: a listed site fails at once with "blocked".
 
-Subdomains of a listed domain are included.
+Each domain has its own mode, and can also be set to **None**: it stays in the list but opens normally. Subdomains of a listed domain are included.
 
 ## Requirements
 
@@ -37,7 +37,7 @@ Keep the folder where it is: Chrome loads the extension from that folder each ti
 
 1. Create a password (8 to 128 characters). It cannot be recovered. If you forget it, you have to remove and reinstall the extension, and the list is lost.
 2. Add the domains one at a time (at most 100): type a domain and press Enter or **Add**. Each add and remove is saved and applied at once.
-3. Choose **Hold** or **Block**.
+3. Set each domain to **Hold**, **Block** or **None** with the buttons on its row. **Default mode** is the mode a newly added domain gets.
 4. Reload any tabs of listed sites that are already open.
 
 To cover incognito windows as well, open `chrome://extensions`, click **Details** on Protect Domain and turn on **Allow in Incognito**.

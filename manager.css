@@ -164,13 +164,23 @@ form button { margin-top: 20px; }
 .add-row button { margin-top: 0; flex: none; }
 .domain-list { list-style: none; margin: 14px 0 0; padding: 0; max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 18px; background: rgba(8, 6, 12, .35); }
 .domain-list .empty { padding: 22px 18px; color: var(--muted); font: italic 15px/1.4 var(--serif); text-align: center; }
-.domain-item { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--line); transition: background .2s; }
+.domain-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--line); transition: background .2s; }
 .domain-item:last-child { border-bottom: 0; }
 .domain-item:hover { background: rgba(255,255,255,.035); }
 .domain-item::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--rose); box-shadow: 0 0 0 4px rgba(236, 154, 182, .14); }
-.domain-item .name { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 13px/1.6 "Cascadia Mono", Consolas, monospace; }
+.domain-item .name { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; font: 13px/1.6 "Cascadia Mono", Consolas, monospace; }
 .domain-item .remove { flex: none; width: 30px; height: 30px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
 .domain-item .remove:hover { color: var(--error); border-color: rgba(255, 154, 168, .45); background: rgba(255, 154, 168, .08); transform: none; }
+.domain-item.block::before { background: var(--violet); box-shadow: 0 0 0 4px rgba(166, 140, 255, .14); }
+.domain-item.none::before { background: var(--faint); box-shadow: none; }
+.domain-item.none .name { color: var(--faint); }
+.seg { flex: none; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 999px; background: rgba(8, 6, 12, .5); }
+.seg-btn { padding: 4px 11px; border: 0; background: transparent; color: var(--muted); font-size: 11px; letter-spacing: .04em; }
+.seg-btn:hover { transform: none; background: var(--glass-strong); color: var(--text); }
+.seg-btn[aria-pressed=true] { color: var(--ink); }
+.seg-btn.hold[aria-pressed=true] { background: var(--rose); }
+.seg-btn.block[aria-pressed=true] { background: var(--violet); }
+.seg-btn.none[aria-pressed=true] { background: #8d8494; }
 .count { margin: 8px 2px 0; font-size: 12px; color: var(--faint); text-align: right; }
 
 /* mode cards */

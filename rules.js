@@ -1,12 +1,14 @@
-// Domain rules of the standalone extension: parsing, the two modes and
-// applying them to Chrome.
+// Domain rules of the standalone extension: parsing, the modes and applying
+// them to Chrome. Each listed domain has its own mode:
 //  hold:  a PAC script sends listed domains through a chain of addresses that
 //         never answer, so the page keeps loading until Chrome gives up on
 //         every one of them (about 30 s each), then shows a connection error.
 //  block: a declarativeNetRequest rule blocks listed domains at once.
+//  none:  the domain stays in the list but opens normally.
 
 export const MAX_DOMAINS = 100;
-export const MODES = ["hold", "block"];
+export const MODES = ["hold", "block"];                 // default mode of new domains
+export const DOMAIN_MODES = ["hold", "block", "none"];  // mode of one domain
 
 // RFC 5737 documentation ranges (TEST-NET-1/2/3): never assigned to a real
 // host, so a connection there is dropped or left unanswered. Port 9 (discard).
@@ -52,6 +54,28 @@ export function matchDomain(host, domains) {
   return domains.find(d => host === d || host.endsWith("." + d));
 }
 
+// The mode of one listed domain: its own setting, else the default mode
+// (lists saved before per-domain modes existed have only the default).
+export function modeOf(settings, domain) {
+  const own = settings?.modes?.[domain];
+  return DOMAIN_MODES.includes(own) ? own : settings?.mode === "block" ? "block" : "hold";
+}
+
+// The listed domains by mode: {hold: [...], block: [...], none: [...]}.
+export function splitModes(settings) {
+  const out = { hold: [], block: [], none: [] };
+  for (const d of Array.isArray(settings?.domains) ? settings.domains : []) out[modeOf(settings, d)].push(d);
+  return out;
+}
+
+// What happens to a host: "block", "hold" or undefined (opens normally).
+// When listed domains overlap (a domain and its subdomain), block wins over
+// hold and hold over none, which is how Chrome applies the two rule kinds.
+export function hostMode(host, settings) {
+  const { hold, block } = splitModes(settings);
+  return matchDomain(host, block) ? "block" : matchDomain(host, hold) ? "hold" : undefined;
+}
+
 export function holdPac(domains) {
   // Inputs are normalized and serialised as JSON; no executable user input.
   const list = JSON.stringify(domains);
@@ -91,18 +115,18 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // active, empty, policy (another extension or a policy controls the proxy)
 // or unverified (Chrome did not confirm the hold rules).
 export async function applyRules(settings, api = chrome) {
-  const domains = Array.isArray(settings?.domains) ? settings.domains : [];
-  const mode = settings?.mode === "block" ? "block" : "hold";
-  const count = domains.length;
-  const result = (state) => ({ state, count, mode });
+  const { hold, block } = splitModes(settings);
+  const count = hold.length + block.length;   // domains in force; "none" ones are not counted
+  const mode = hold.length ? "hold" : "block";
+  const result = (state) => ({ state, count, mode, hold: hold.length, block: block.length });
 
-  // Block mode: one dynamic rule; removed in hold mode.
+  // Blocked domains: one dynamic rule; removed when there are none.
   const old = await api.declarativeNetRequest.getDynamicRules();
-  const wanted = mode === "block" ? blockRules(domains) : [];
+  const wanted = blockRules(block);
   await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old.map(r => r.id), addRules: wanted });
 
-  // Hold mode: the PAC script, in normal windows and, when the extension is
-  // allowed there, in incognito windows. Released in block mode.
+  // Held domains: the PAC script, in normal windows and, when the extension is
+  // allowed there, in incognito windows. Released when no domain is held.
   const scopes = [["regular", false]];
   try { if (await api.extension?.isAllowedIncognitoAccess?.()) scopes.push(["incognito_persistent", true]); } catch { /* not available */ }
   let state = "active";
@@ -110,18 +134,18 @@ export async function applyRules(settings, api = chrome) {
     const proxy = api.proxy.settings;
     const current = await proxy.get({ incognito });
     const owned = current.levelOfControl === "controlled_by_this_extension";
-    if (mode === "block" || !count) {
+    if (!hold.length) {
       if (owned) await proxy.clear({ scope });
       continue;
     }
     if (!owned && current.levelOfControl !== "controllable_by_this_extension") { state = "policy"; continue; }
     if (owned) {
-      try { if (same(readHoldPac(current.value), domains)) continue; } catch { /* reapply below */ }
+      try { if (same(readHoldPac(current.value), hold)) continue; } catch { /* reapply below */ }
     }
-    await proxy.set({ value: { mode: "pac_script", pacScript: { data: holdPac(domains), mandatory: true } }, scope });
+    await proxy.set({ value: { mode: "pac_script", pacScript: { data: holdPac(hold), mandatory: true } }, scope });
     const actual = await proxy.get({ incognito });
     let ok = false;
-    try { ok = actual.levelOfControl === "controlled_by_this_extension" && same(readHoldPac(actual.value), domains); } catch { /* not ours */ }
+    try { ok = actual.levelOfControl === "controlled_by_this_extension" && same(readHoldPac(actual.value), hold); } catch { /* not ours */ }
     if (!ok && state === "active") state = "unverified";
   }
   return result(count ? state : "empty");

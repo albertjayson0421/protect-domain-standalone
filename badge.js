@@ -11,16 +11,19 @@ const plural = n => n + " " + (n === 1 ? "domain" : "domains");
 export function badgeFor(result) {
   const count = Number.isFinite(result?.count) ? result.count : 0;
   const block = result?.mode === "block";
+  // per-domain modes: how many are held and how many blocked
+  const held = Number.isFinite(result?.hold) ? result.hold : block ? 0 : count;
+  const blocked = Number.isFinite(result?.block) ? result.block : block ? count : 0;
   switch (result?.state) {
     case "active":
-      return { text: String(count), color: block ? COLORS.block : COLORS.hold,
-        title: `Protect Domain — ${plural(count)} ${block ? "blocked" : "held"} (${block ? "Block" : "Hold"} mode)` };
+      return { text: String(count), color: held ? COLORS.hold : COLORS.block,
+        title: "Protect Domain — " + [held && plural(held) + " held", blocked && plural(blocked) + " blocked"].filter(Boolean).join(", ") };
     case "empty":
-      return { text: "0", color: COLORS.idle, title: "Protect Domain — no domains listed. Click to manage." };
+      return { text: "0", color: COLORS.idle, title: "Protect Domain — no domains held or blocked. Click to manage." };
     case "unverified":
       return { text: String(count), color: COLORS.warn, title: "Protect Domain — rules saved, but Chrome did not confirm them active" };
     case "policy":
-      return { text: "!", color: COLORS.warn, title: "Protect Domain — proxy settings are controlled by another extension or policy, so Hold mode cannot work. Use Block mode." };
+      return { text: "!", color: COLORS.warn, title: "Protect Domain — proxy settings are controlled by another extension or policy, so Hold cannot work. Set those domains to Block." };
     case "error":
       return { text: "!", color: COLORS.warn, title: "Protect Domain — the rules could not be applied. Click to open." };
     case "setup":

@@ -1,6 +1,6 @@
 // Service worker: applies the saved rules, keeps the badge current, records
 // activity, and opens the manager page when the icon is clicked.
-import { applyRules, matchDomain } from "./rules.js";
+import { applyRules, hostMode } from "./rules.js";
 import { applyBadge } from "./badge.js";
 import { startEntry, endEntry, endAll } from "./history.js";
 
@@ -76,11 +76,11 @@ chrome.webNavigation.onBeforeNavigate.addListener(d => queue(async () => {
   let host;
   try { const u = new URL(d.url); if (!/^https?:$/.test(u.protocol)) return; host = u.hostname; } catch { return; }
   const s = await settings();
-  const domains = Array.isArray(s.domains) ? s.domains : [];
   await finish([key(d)], d.timeStamp);
-  if (!matchDomain(host, domains)) return;
+  const mode = hostMode(host, s);   // undefined: not listed, or set to None
+  if (!mode) return;
   const { history = [] } = await chrome.storage.local.get("history");
-  const { list, entry } = startEntry(history, { host, mode: s.mode, time: d.timeStamp });
+  const { list, entry } = startEntry(history, { host, mode, time: d.timeStamp });
   if (entry.mode === "block") entry.ended = d.timeStamp; // blocked at once
   const { open = {} } = await chrome.storage.session.get("open");
   if (entry.mode !== "block") open[key(d)] = entry.id;
